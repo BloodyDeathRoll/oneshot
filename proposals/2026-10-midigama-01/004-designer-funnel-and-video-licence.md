@@ -18,5 +18,5 @@ Dashboard, designer: 11 of 21 mockup decisions without a pick (shared with the c
 
 ## Change applied (agents/designer/base.md, 0.8.0)
 
-- Hand-off check 2: run `funnel.mjs`, compare classes with `recommended.primary_action`, fix the DOM order before hand-off.
-- Hard constraint 2: video licence rule; unknown or third-party licence is not the hero without a human waiver, reported as a blocking conflict; a human's choice is carried out and the waiver recorded.
+- Hand-off check 2: run `funnel.mjs` on the page (4e: the mockup's `dist/index.html`; 4g: the served final site), compare the primary action class (the hero's when `recommended.booking_flow` is set, as `rubric.md` dimension 3) with `recommended.primary_action`, fix the DOM order before hand-off.
+- Hard constraint 2: video licence rule; only `business-owned` leads (`schemas/dossier.md`), unknown or third-party licence is not the hero without a human waiver, reported as a blocking conflict; a human's choice is carried out and the waiver recorded.
