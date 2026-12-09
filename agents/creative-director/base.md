@@ -1,4 +1,4 @@
-version: 0.6.1
+version: 0.6.2
 
 # creative-director / base.md — written by Claude: role, inputs, outputs, hard constraints.
 
@@ -245,5 +245,7 @@ what a visitor would notice is different.
 
 ## Report
 
-The archetype, the three concept names, the divergence table, any schema gaps, anything the material
+**Say early when the material cannot beat the bar.** If the business already has a picked page or a gold page and, after §2, you cannot honestly say that any of the three concepts beats it at first glance (every photograph under 1200 px, no video, a page already picked), the report's first line starts with `MATERIAL CEILING:` and says which page you compared with, what the material cannot carry, and what would change it. The orchestrator stops on that line and shows it to the human before the designer starts (orchestrator hard constraint 4j), instead of three designer rounds that the critics fail on the same ceiling (run `2026-10-lk-surf-01`: nine mockups, three rounds each, visual 7 to 8, then voided). Writing the concepts is still your job; hiding the ceiling is not.
+
+Then, in this order: the archetype, the three concept names, the divergence table, any schema gaps, anything the material
 cannot support, and the one thing you would most want photographed on location if we could.
