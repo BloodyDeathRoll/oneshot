@@ -20,6 +20,6 @@ What base.md still allowed: the creative director saw in §2 that photographs we
 
 **creative-director base.md (patch).** When no concept can honestly beat the picked or gold page, the report's first line starts with `MATERIAL CEILING:`: which page, what the material cannot carry, what would change it. Concepts are still written.
 
-**orchestrator base.md (minor, hard constraint 4g).** The review of PR #85 found that nothing made the orchestrator show that warning before 4e. Now it does: on a `MATERIAL CEILING:` report the `concepted` note carries the line and the business waits for the human's go (a human `concepted → concepted` line) or a `void` before the designer starts. Recorded in `docs/ledger.md`, PLAN.md (§1 human gates, the 4d row) and CLAUDE.md (rule 1, resume step 4). A business without that report runs through as before.
+**orchestrator base.md (minor, hard constraint 4j).** The review of PR #85 found that nothing made the orchestrator show that warning before station 4e (Mockups). Now it does: on a `MATERIAL CEILING:` report the `concepted` note carries the line and the business waits for the human's go (a human `concepted → concepted` line) or a `void` before the designer starts. Recorded in `docs/ledger.md`, PLAN.md (§1 human gates, the 4d row) and CLAUDE.md (rule 1, resume step 4). A business without that report runs through as before.
 
 Not addressed here: whether to run comparison rounds on already-picked businesses (a human decision, not an instruction).
