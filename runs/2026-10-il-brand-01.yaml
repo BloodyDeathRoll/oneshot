@@ -16,7 +16,7 @@ hosting:
   default_mode: self_hosted_docker # the client's stated preference (completely self hosted, CMS included), not the choice: that is the human's product_chosen line after a sale (gate e)
   modes: {}
 agents:                          # pinned versions for reproducibility
-  orchestrator: 0.5.3
+  orchestrator: 0.6.0
   analyst: 0.1.0
   harvester: 0.5.0
   auditor: 0.1.3
