@@ -103,6 +103,10 @@ if (STOCK) {
   const need = ['source', 'stock-license', 'page-url', 'author'].filter((k) => !flags[k]);
   if (need.length) { console.error(`--license stock needs --${need.join(', --')}`); process.exit(2); }
   if (!['pexels', 'pixabay', 'commons'].includes(flags.source)) { console.error('--source must be pexels, pixabay or commons'); process.exit(2); }
+  const own = { pexels: /^pexels license$/i, pixabay: /^pixabay content license$/i }[flags.source];
+  const lic = String(flags['stock-license'] ?? '').trim();
+  const other = /^(pexels license|pixabay content license)$/i.test(lic) && own && !own.test(lic);
+  if (other || (own === undefined && /^(pexels|pixabay)/i.test(lic))) { console.error(`--stock-license "${lic}" does not belong to --source ${flags.source}`); process.exit(2); }
   if (!STOCK_LICENCE_OK(flags['stock-license'])) { console.error(`atmosphere video allows the Pexels or Pixabay Content License, CC0 or CC BY, not "${flags['stock-license']}" (never BY-SA, NC or ND)`); process.exit(2); }
   if (!/\.(mp4|webm|mov|m4v)(\?|#|$)/i.test(url)) { console.error('--license stock takes a direct video file URL, not a page'); process.exit(2); }
   if (flags['place-ok'] && !['local', 'neutral'].includes(flags['place-ok'])) { console.error('--place-ok must be local or neutral'); process.exit(2); }

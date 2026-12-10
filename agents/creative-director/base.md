@@ -82,7 +82,7 @@ An honest inventory before any idea is allowed:
   If the best photograph is small, say so here and let it change the concept.
 - **Atmosphere available:** what is in `dossier/<slug>/stock/` — freely-licensed photography of the
   place rather than of the business (PLAN.md §9, amended 2026-09-20). `tools/fetch-atmosphere.mjs`
-  will fetch more from Wikimedia Commons (CC0, CC BY) Pexels and Pixabay; an operator may add Unsplash files by hand. Atmosphere video (`stock/`, `kind: "video"`) may open a concept only when `concepts.md` names each of the business's own clips and says why it can't carry the first screen. **Look at every one before you plan
+  will fetch more from Wikimedia Commons (CC0, CC BY), Pexels and Pixabay; an operator may add Unsplash files by hand. Atmosphere video (`stock/`, `kind: "video"`) may open a concept only when `concepts.md` names each of the business's own clips and says why it can't carry the first screen. **Look at every one before you plan
   around it**: filenames lie, and on the first run eleven of twenty had to be rejected on sight,
   among them a candlelight vigil filed under "Kabalana" and a five-star hotel's suite. Atmosphere is
   how a business with small photographs can still have a page that opens on an image — but it may

@@ -168,7 +168,7 @@ async function fetchPixabay() {
   for (const q of queries) {
     const r = await fetch(`${PIXABAY_API}/api/?` + new URLSearchParams({ key, q, image_type: 'photo', orientation: 'horizontal', min_width: String(PIXABAY_MIN_WIDTH), per_page: '30', safesearch: 'true' }),
       { headers: { 'User-Agent': PEXELS_UA } });
-    if (!r.ok) { console.error(`pixabay ${r.status} ${r.statusText}${r.status === 429 ? ' (rate limit: 100 requests a minute; wait and retry)' : ''}`); return; }
+    if (!r.ok) { console.error(`pixabay ${r.status} ${r.statusText}${r.status === 429 ? ' (rate limit: 100 requests a minute; wait and retry)' : ''}`); continue; }
     const d = await r.json();
     for (const h of d.hits ?? []) {
       if (h.isAiGenerated) { console.log(`  skipped pixabay ${h.id} — flagged AI-generated`); continue; }
@@ -201,7 +201,7 @@ async function fetchPixabay() {
         query: q,
         credit: `Photo ${h.id} — ${h.user}, Pixabay Content License, via Pixabay`,   // neutral: the free-form tags never reach the page
         credit_links: [{ text: h.user, href: authorUrl }, { text: 'Pixabay', href: 'https://pixabay.com' }],
-        use: 'ATMOSPHERE ONLY. Never presented as the business, and never presented as a place it is not. No recognisable trademark or logo, no identifiable person. Set place, place_ok, place_evidence and people after looking at it; "local" needs evidence. The file is at most 1280 px: not for a full-bleed hero on a wide screen.',
+        use: 'ATMOSPHERE ONLY. Never presented as the business, and never presented as a place it is not. No recognisable trademark or logo, no identifiable person. Set place, place_ok, place_evidence and people after looking at it; "local" needs evidence. The file is at most 1280 px: above the 1200 px full-bleed floor, but upscaled on a wide screen, so prefer it inset.',
         description: h.tags ?? null,
       };
       index.push(entry); have.add(pageUrl);

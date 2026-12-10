@@ -204,3 +204,14 @@ test('a Pixabay stock video is accepted under its own licence name', { skip: !ha
     assert.ok(e.credit_links.some((l) => l.href === 'https://pixabay.com'));
   } finally { s.close(); rmSync(cwd, { recursive: true, force: true }); rmSync(dir, { recursive: true, force: true }); }
 });
+
+test('a stock video\'s licence name must belong to its source', async () => {
+  const cwd = mkdtempSync(join(tmpdir(), 'vid-'));
+  try {
+    for (const [source, lic] of [['pixabay', 'Pexels License'], ['pexels', 'Pixabay Content License'], ['commons', 'Pexels License']]) {
+      const r = await run(VIDEO, ['cheeky-monkey', 'http://127.0.0.1:1/x.mp4', '--license', 'stock', '--source', source, '--stock-license', lic, '--page-url', 'https://x.test/', '--author', 'A'], { cwd });
+      assert.equal(r.code, 2, `${source} / ${lic}`);
+      assert.match(r.err, /does not belong to --source/);
+    }
+  } finally { rmSync(cwd, { recursive: true, force: true }); }
+});
