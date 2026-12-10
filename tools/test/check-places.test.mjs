@@ -111,10 +111,18 @@ test('the credit of a new file is checked for another place, a mistyped source i
   assert.match(alt.out, /hikkaduwa/);
   const typo = run('cheeky-monkey', { stock: [{ id: 'stock-001', ...neutral, source: 'unsplsh', people: null }], content: ids('stock-001.jpg') });
   assert.equal(typo.code, 1);
-  assert.match(typo.out, /source "unsplsh" is not commons, pexels or unsplash/);
+  assert.match(typo.out, /source "unsplsh" is not commons, pexels, pixabay or unsplash/);
   for (const license_name of ['CC BY-NC 4.0', 'CC BY-ND 2.0']) {
     const r = run('cheeky-monkey', { stock: [{ id: 'stock-001', ...neutral, license_name }], content: ids('stock-001.jpg') });
     assert.equal(r.code, 1, license_name);
     assert.match(r.out, /NC and ND never/);
   }
+});
+
+test('a Pixabay entry is checked like the other new sources', () => {
+  const px = { ...base, source: 'pixabay', license_name: 'Pixabay Content License', credit: 'Photo 1 — sasha, Pixabay Content License, via Pixabay' };
+  assert.equal(run('cheeky-monkey', { stock: [{ id: 'stock-001', ...px, place_evidence: evidence }], content: ids('stock-001.jpg') }).code, 0);
+  const bad = run('cheeky-monkey', { stock: [{ id: 'stock-001', ...px }], content: ids('stock-001.jpg') });
+  assert.equal(bad.code, 1);
+  assert.match(bad.out, /marked local but place_evidence is missing/);
 });

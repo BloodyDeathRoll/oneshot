@@ -55,9 +55,10 @@ options
   --poster-at <s>      poster frame, seconds from the SOURCE start (default start + 1)
   --describe "<text>"  what the video shows (goes into the index; fill after looking)
   --license stock                    atmosphere, not the business's video: a direct file URL (e.g. a
-                                     Pexels video_files link) under the Pexels License, CC0 or
+                                     Pexels video_files link, or a Pixabay
+                                     videos.<size>.url) under the Pexels or Pixabay Content License, CC0 or
                                      CC BY — never BY-SA, NC or ND. Needs:
-        --source pexels|commons   --stock-license "<Pexels License | CC0 | CC BY 4.0 …>"
+        --source pexels|pixabay|commons   --stock-license "<Pexels License | Pixabay Content License | CC0 | CC BY 4.0 …>"
         --page-url <the clip's page>   --author "<name>"   [--author-url <url>] [--license-url <url>]
         [--title "<text>"] and, once looked at (or later in stock/index.json): --place "<where>"
         --place-ok local|neutral   --place-evidence '<json>'   --people none|distant
@@ -95,14 +96,18 @@ const LICENSES = ['business-owned', 'unknown', 'stock'];
 const license0 = flags.license ?? 'unknown';
 if (!LICENSES.includes(license0)) { console.error(`--license must be one of ${LICENSES.join(', ')}`); process.exit(2); }
 const STOCK = license0 === 'stock';
-// licences an atmosphere video may carry: Pexels, CC0, CC BY. Never BY-SA (a web hero is transcoded and
+// licences an atmosphere video may carry: Pexels, Pixabay Content License, CC0, CC BY. Never BY-SA (a web hero is transcoded and
 // cropped, an adaptation), never NC or ND.
-const STOCK_LICENCE_OK = (n) => /^(pexels license|cc0( 1\.0)?|public domain|cc by \d(\.\d)?)$/i.test(String(n ?? '').trim());
+const STOCK_LICENCE_OK = (n) => /^(pexels license|pixabay content license|cc0( 1\.0)?|public domain|cc by \d(\.\d)?)$/i.test(String(n ?? '').trim());
 if (STOCK) {
   const need = ['source', 'stock-license', 'page-url', 'author'].filter((k) => !flags[k]);
   if (need.length) { console.error(`--license stock needs --${need.join(', --')}`); process.exit(2); }
-  if (!['pexels', 'commons'].includes(flags.source)) { console.error('--source must be pexels or commons'); process.exit(2); }
-  if (!STOCK_LICENCE_OK(flags['stock-license'])) { console.error(`atmosphere video allows the Pexels License, CC0 or CC BY, not "${flags['stock-license']}" (never BY-SA, NC or ND)`); process.exit(2); }
+  if (!['pexels', 'pixabay', 'commons'].includes(flags.source)) { console.error('--source must be pexels, pixabay or commons'); process.exit(2); }
+  const own = { pexels: /^pexels license$/i, pixabay: /^pixabay content license$/i }[flags.source];
+  const lic = String(flags['stock-license'] ?? '').trim();
+  const other = /^(pexels license|pixabay content license)$/i.test(lic) && own && !own.test(lic);
+  if (other || (own === undefined && /^(pexels|pixabay)/i.test(lic))) { console.error(`--stock-license "${lic}" does not belong to --source ${flags.source}`); process.exit(2); }
+  if (!STOCK_LICENCE_OK(flags['stock-license'])) { console.error(`atmosphere video allows the Pexels or Pixabay Content License, CC0 or CC BY, not "${flags['stock-license']}" (never BY-SA, NC or ND)`); process.exit(2); }
   if (!/\.(mp4|webm|mov|m4v)(\?|#|$)/i.test(url)) { console.error('--license stock takes a direct video file URL, not a page'); process.exit(2); }
   if (flags['place-ok'] && !['local', 'neutral'].includes(flags['place-ok'])) { console.error('--place-ok must be local or neutral'); process.exit(2); }
   if (flags.people && !['none', 'distant'].includes(flags.people)) { console.error('--people must be none or distant'); process.exit(2); }
@@ -392,12 +397,13 @@ async function fetchStockOne(u, idx) {
   const s = probe(src);
   const sh = await timed('sheet', () => sheet(src, id, s.duration_s));
   const name = flags['stock-license'].trim();
-  const viaName = flags.source === 'pexels' ? 'Pexels' : 'Wikimedia Commons';
+  const viaName = { pexels: 'Pexels', pixabay: 'Pixabay' }[flags.source] ?? 'Wikimedia Commons';
+  const siteUrl = { pexels: 'https://www.pexels.com', pixabay: 'https://pixabay.com' }[flags.source];
   const title = flags.title ?? null;
   const entry = {
     id, file: rel(src), kind: 'video', title,
     license: 'stock-cc', modify: true,
-    license_name: name, license_url: flags['license-url'] ?? (flags.source === 'pexels' ? 'https://www.pexels.com/license/' : null),
+    license_name: name, license_url: flags['license-url'] ?? { pexels: 'https://www.pexels.com/license/', pixabay: 'https://pixabay.com/service/license-summary/' }[flags.source] ?? null,
     author: flags.author, author_url: flags['author-url'] ?? null,
     source: flags.source, source_url: flags['page-url'], file_url: u, fetched_at,
     place: flags.place ?? known?.place ?? null,
@@ -405,8 +411,8 @@ async function fetchStockOne(u, idx) {
     place_evidence: flags['place-evidence'] ? JSON.parse(flags['place-evidence']) : known?.place_evidence ?? null,
     people: flags.people ?? known?.people ?? null,
     credit: `${title ?? 'Video'} — ${flags.author}, ${name}, via ${viaName}`,
-    credit_links: flags.source === 'pexels'
-      ? [{ text: flags.author, href: flags['author-url'] ?? flags['page-url'] }, { text: 'Pexels', href: 'https://www.pexels.com' }] : [],
+    credit_links: siteUrl
+      ? [{ text: flags.author, href: flags['author-url'] ?? flags['page-url'] }, { text: viaName, href: siteUrl }] : [],
     use: 'ATMOSPHERE ONLY. Never presented as the business and never as a place it is not; never cut in with the business\'s own footage; carries a hero only when concepts.md says why none of the business\'s own clips can; never a scroll set-piece. On a page its files are named by this id (dist/video/stock-NNN-*).',
     width: s.width, height: s.height, duration_s: s.duration_s, fps: s.fps, codec: s.codec, has_audio: s.has_audio,
     bytes: fs.statSync(src).size, sha256: sha256(src), sheet: rel(sh.file), sheet_every_s: sh.every_s,

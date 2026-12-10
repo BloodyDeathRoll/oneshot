@@ -27,11 +27,19 @@
 //            link to Pexels and a photographer credit in the page's credit line, and forbids
 //            implying endorsement by people shown. The API key is read from PEXELS_API_KEY, else
 //            from ~/.oneshot/pexels-key; it is never in git.
+//   pixabay  the Pixabay API (--source pixabay; Shahar, 2026-12-10). Licence: the Pixabay Content
+//            License (free for commercial use, no credit required; not to be sold as-is, no misleading
+//            use, no recognisable trademarks or logos). The key is read from PIXABAY_API_KEY, else from
+//            ~/.oneshot/pixabay-key; never in git. A standard key serves photos up to 1280 px
+//            (`largeImageURL`; 1920 px and originals need an approved full-access key), so Pixabay
+//            photos are taken from 1200 px (the full-bleed floor in the designer's rules) and
+//            recorded at the width actually downloaded. Results flagged AI-generated are skipped
+//            (generated imagery: still no). Images are downloaded, never hotlinked (the API forbids it).
 //   unsplash By hand, NEVER through this tool or its API (the API terms require hotlinking and
 //            download notices, which a static build served from a zip cannot honour). The
 //            operator saves the file from the website to dossier/<slug>/stock/ and adds an entry
 //            to stock/index.json with the fields below and source "unsplash".
-// Every new entry records `source` (commons | pexels | unsplash), `license_name`, `license_url`,
+// Every new entry records `source` (commons | pexels | pixabay | unsplash), `license_name`, `license_url`,
 // `source_url` and `fetched_at`, and carries fields that whoever LOOKS at the file fills in
 // (tools/check-places.mjs refuses a use while they are empty):
 //   place, place_ok   as above
@@ -49,7 +57,7 @@
 // re-saved, recoloured or fed through a shader. That distinction is what makes
 // the genuinely-Ahangama photography usable at all: almost all of it is BY-SA.
 //
-//   node tools/fetch-atmosphere.mjs <slug> "<query>" [more queries...] [--source commons|pexels]
+//   node tools/fetch-atmosphere.mjs <slug> "<query>" [more queries...] [--source commons|pexels|pixabay]
 //
 // Writes dossier/<slug>/stock/<id>.jpg and maintains dossier/<slug>/stock/index.json
 // with the attribution every use of the file must carry.
@@ -60,6 +68,8 @@ import path from 'node:path';
 
 const UA = 'oneshot/0.1 (site builder for small surf businesses; shaharnaor@outlook.com)';
 const PEXELS_API = process.env.ONESHOT_PEXELS_API || 'https://api.pexels.com';   // overridable for the test's local server
+const PIXABAY_API = process.env.ONESHOT_PIXABAY_API || 'https://pixabay.com';   // overridable for the test's local server
+const PIXABAY_MIN_WIDTH = 1200;     // a standard key's largest photo is 1280 px
 const PEXELS_UA = 'oneshot/0.1 (site builder for small surf businesses)';           // a generic client name: nothing personal goes to Pexels
 const FREE = new Set(['cc0', 'cc by 1.0', 'cc by 2.0', 'cc by 2.5', 'cc by 3.0', 'cc by 4.0', 'public domain']);
 const SHARE_ALIKE = /^cc by-sa /;
@@ -70,8 +80,8 @@ let source = 'commons';
 const si = args.indexOf('--source');
 if (si >= 0) { source = args[si + 1]; args.splice(si, 2); }
 const [slug, ...queries] = args;
-if (!slug || !queries.length || !['commons', 'pexels'].includes(source)) {
-  console.error('usage: fetch-atmosphere.mjs <slug> "<query>" [more queries...] [--source commons|pexels]');
+if (!slug || !queries.length || !['commons', 'pexels', 'pixabay'].includes(source)) {
+  console.error('usage: fetch-atmosphere.mjs <slug> "<query>" [more queries...] [--source commons|pexels|pixabay]');
   console.error('Unsplash is never fetched by this tool: save the file by hand and add the entry (see the header).');
   process.exit(2);
 }
@@ -148,7 +158,63 @@ async function fetchPexels() {
   }
 }
 
+const pixabayKey = () => process.env.PIXABAY_API_KEY
+  || (fs.existsSync(path.join(os.homedir(), '.oneshot', 'pixabay-key')) ? fs.readFileSync(path.join(os.homedir(), '.oneshot', 'pixabay-key'), 'utf8').trim() : '');
+
+async function fetchPixabay() {
+  if (index.length >= 24) { console.log(`The index already holds ${index.length} entries (the cap is 24): nothing fetched. Delete the ones that failed the look first.`); return; }
+  const key = pixabayKey();
+  if (!key) { console.error('No Pixabay API key: set PIXABAY_API_KEY or put it in ~/.oneshot/pixabay-key (never in git).'); process.exit(2); }
+  for (const q of queries) {
+    const r = await fetch(`${PIXABAY_API}/api/?` + new URLSearchParams({ key, q, image_type: 'photo', orientation: 'horizontal', min_width: String(PIXABAY_MIN_WIDTH), per_page: '30', safesearch: 'true' }),
+      { headers: { 'User-Agent': PEXELS_UA } });
+    if (!r.ok) { console.error(`pixabay ${r.status} ${r.statusText}${r.status === 429 ? ' (rate limit: 100 requests a minute; wait and retry)' : ''}`); continue; }
+    const d = await r.json();
+    for (const h of d.hits ?? []) {
+      if (h.isAiGenerated) { console.log(`  skipped pixabay ${h.id} — flagged AI-generated`); continue; }
+      const pageUrl = h.pageURL;
+      if (have.has(pageUrl) || !h.largeImageURL) continue;
+      // largeImageURL is scaled to at most 1280 px on its longer side; record the width we really get
+      const scale = Math.min(1, 1280 / Math.max(h.imageWidth, h.imageHeight));
+      const width = Math.round(h.imageWidth * scale), height = Math.round(h.imageHeight * scale);
+      if (width < PIXABAY_MIN_WIDTH) continue;
+      let res, buf;
+      try { res = await fetch(h.largeImageURL, { headers: { 'User-Agent': PEXELS_UA, Accept: 'image/*' } }); buf = Buffer.from(await res.arrayBuffer()); }
+      catch (e) { console.log(`  skipped pixabay ${h.id} — ${e.message}`); continue; }
+      const jpeg = buf[0] === 0xff && buf[1] === 0xd8, png = buf[0] === 0x89 && buf[1] === 0x50;
+      if (!res.ok || !(jpeg || png) || buf.length <= 20000) { console.log(`  skipped pixabay ${h.id} — the file was not served as an image`); continue; }
+      const id = `stock-${String(++n).padStart(3, '0')}`;
+      const file = `stock/${id}.${png ? 'png' : 'jpg'}`;
+      fs.writeFileSync(path.join('dossier', slug, file), buf);
+      const authorUrl = h.userURL || `https://pixabay.com/users/${h.user}-${h.user_id}/`;
+      const entry = {
+        id, file, title: h.tags || `Pixabay photo ${h.id}`,
+        width, height, bytes: buf.length,
+        license: 'stock-cc',
+        modify: true,                       // the Pixabay Content License allows adapting the file
+        place: null, place_ok: null, place_evidence: null, people: null,
+        license_name: 'Pixabay Content License',
+        license_url: 'https://pixabay.com/service/license-summary/',
+        author: h.user, author_url: authorUrl,
+        source: 'pixabay', source_url: pageUrl,
+        fetched_at: new Date().toISOString(),
+        query: q,
+        credit: `Photo ${h.id} — ${h.user}, Pixabay Content License, via Pixabay`,   // neutral: the free-form tags never reach the page
+        credit_links: [{ text: h.user, href: authorUrl }, { text: 'Pixabay', href: 'https://pixabay.com' }],
+        use: 'ATMOSPHERE ONLY. Never presented as the business, and never presented as a place it is not. No recognisable trademark or logo, no identifiable person. Set place, place_ok, place_evidence and people after looking at it; "local" needs evidence. The file is at most 1280 px: above the 1200 px full-bleed floor, but upscaled on a wide screen, so prefer it inset.',
+        description: h.tags ?? null,
+      };
+      index.push(entry); have.add(pageUrl);
+      fs.writeFileSync(indexFile, JSON.stringify(index, null, 1));
+      console.log(`${id}  ${String(width).padStart(5)}x${height}  Pixabay      may adapt   ${entry.title.slice(0, 46)}`);
+      await new Promise((ok) => setTimeout(ok, 400));
+      if (index.length >= 24) { console.log('Reached the cap of 24 entries; stopping.'); return; }
+    }
+  }
+}
+
 if (source === 'pexels') await fetchPexels();
+else if (source === 'pixabay') await fetchPixabay();
 else for (const q of queries) {
   const d = await api({ action: 'query', generator: 'search', gsrsearch: q, gsrnamespace: '6',
                         gsrlimit: '20', prop: 'imageinfo', iiprop: 'url|size|extmetadata' });

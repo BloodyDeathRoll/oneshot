@@ -154,3 +154,64 @@ test('a Pexels file served as PNG is saved as .png, not as a .jpg that is not on
     assert.ok(existsSync(join(cwd, 'dossier/cheeky-monkey', e.file)));
   } finally { s.close(); rmSync(cwd, { recursive: true, force: true }); }
 });
+
+test('pixabay photos: real width recorded, AI-generated and too-small ones skipped, neutral credit, no personal client name', { skip: !hasFfmpeg }, async () => {
+  const img = jpeg();
+  const seen = [];
+  const { s, port } = await serve((req, res) => {
+    seen.push({ url: req.url, ua: req.headers['user-agent'] });
+    if (req.url.startsWith('/api/')) {
+      res.setHeader('content-type', 'application/json');
+      const hit = (id, extra = {}) => ({ id, pageURL: `https://pixabay.com/photos/x-${id}/`, tags: 'surfer, waves', largeImageURL: `http://127.0.0.1:${port}/get/${id}_1280.jpg`, imageWidth: 5000, imageHeight: 3300, user: 'sasha', user_id: 7, userURL: 'https://pixabay.com/users/7/', isAiGenerated: false, ...extra });
+      return res.end(JSON.stringify({ hits: [hit(1), hit(2, { isAiGenerated: true }), hit(3, { imageWidth: 900, imageHeight: 600 }), hit(4, { imageWidth: 3000, imageHeight: 4000 })] }));
+    }
+    res.setHeader('content-type', 'image/jpeg'); res.end(img);
+  });
+  const cwd = mkdtempSync(join(tmpdir(), 'pix-'));
+  try {
+    const r = await run(ATMOS, ['cheeky-monkey', 'surf', '--source', 'pixabay'], { cwd, env: { ONESHOT_PIXABAY_API: `http://127.0.0.1:${port}`, PIXABAY_API_KEY: 'pk', HOME: cwd } });
+    assert.equal(r.code, 0, r.err);
+    assert.match(r.out, /skipped pixabay 2 — flagged AI-generated/);
+    const idx = JSON.parse(readFileSync(join(cwd, 'dossier/cheeky-monkey/stock/index.json'), 'utf8'));
+    assert.equal(idx.length, 1);                       // 2 is AI-generated, 3 is under 1200 px, 4 is portrait and 960 px wide after scaling
+    const e = idx[0];
+    assert.equal(e.source, 'pixabay');
+    assert.equal(e.width, 1280);                       // the downloaded width, not the 5000 px original
+    assert.equal(e.license_name, 'Pixabay Content License');
+    assert.match(e.credit, /^Photo 1 — sasha, Pixabay Content License, via Pixabay$/);
+    for (const k of ['place', 'place_ok', 'place_evidence', 'people']) assert.equal(e[k], null, k);
+    assert.ok(!/@/.test(seen[0].ua));
+    const noKey = await run(ATMOS, ['cheeky-monkey', 'surf', '--source', 'pixabay'], { cwd, env: { PIXABAY_API_KEY: '', HOME: cwd } });
+    assert.equal(noKey.code, 2);
+    assert.match(noKey.err, /No Pixabay API key/);
+  } finally { s.close(); rmSync(cwd, { recursive: true, force: true }); }
+});
+
+test('a Pixabay stock video is accepted under its own licence name', { skip: !hasFfmpeg }, async () => {
+  const dir = mkdtempSync(join(tmpdir(), 'clip-'));
+  const clip = join(dir, 'clip.mp4');
+  assert.equal(spawnSync('ffmpeg', ['-v', 'error', '-f', 'lavfi', '-i', 'testsrc2=size=640x360:rate=24', '-t', '2', '-pix_fmt', 'yuv420p', '-c:v', 'libx264', clip]).status, 0);
+  const bytes = readFileSync(clip);
+  const { s, port } = await serve((req, res) => { res.setHeader('content-type', 'video/mp4'); res.end(bytes); });
+  const cwd = mkdtempSync(join(tmpdir(), 'vid-'));
+  try {
+    const r = await run(VIDEO, ['cheeky-monkey', `http://127.0.0.1:${port}/339840_tiny.mp4`, '--license', 'stock', '--source', 'pixabay', '--stock-license', 'Pixabay Content License', '--page-url', 'https://pixabay.com/videos/id-339840/', '--author', 'TonyDias7', '--no-webm'], { cwd });
+    assert.equal(r.code, 0, r.err + r.out);
+    const e = JSON.parse(readFileSync(join(cwd, 'dossier/cheeky-monkey/stock/index.json'), 'utf8')).find((x) => x.kind === 'video');
+    assert.equal(e.source, 'pixabay');
+    assert.equal(e.license_url, 'https://pixabay.com/service/license-summary/');
+    assert.equal(e.credit, 'Video — TonyDias7, Pixabay Content License, via Pixabay');
+    assert.ok(e.credit_links.some((l) => l.href === 'https://pixabay.com'));
+  } finally { s.close(); rmSync(cwd, { recursive: true, force: true }); rmSync(dir, { recursive: true, force: true }); }
+});
+
+test('a stock video\'s licence name must belong to its source', async () => {
+  const cwd = mkdtempSync(join(tmpdir(), 'vid-'));
+  try {
+    for (const [source, lic] of [['pixabay', 'Pexels License'], ['pexels', 'Pixabay Content License'], ['commons', 'Pexels License']]) {
+      const r = await run(VIDEO, ['cheeky-monkey', 'http://127.0.0.1:1/x.mp4', '--license', 'stock', '--source', source, '--stock-license', lic, '--page-url', 'https://x.test/', '--author', 'A'], { cwd });
+      assert.equal(r.code, 2, `${source} / ${lic}`);
+      assert.match(r.err, /does not belong to --source/);
+    }
+  } finally { rmSync(cwd, { recursive: true, force: true }); }
+});
