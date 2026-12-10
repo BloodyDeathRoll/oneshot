@@ -110,7 +110,7 @@ source — how the other operator gets it without asking:
 | Source | How it comes back |
 |---|---|
 | `dossier` | `tools/restore-assets.py` re-downloads the business's images from `dossier.json` and checks the hash |
-| `stock` | a Wikimedia Commons file is re-downloaded (`stock/index.json`); a Pexels or Unsplash photo and a stock video (`stock/video/`) are not: a handoff ships them (`local`) |
+| `stock` | a Wikimedia Commons file is re-downloaded (`stock/index.json`); a Pexels, Pixabay or Unsplash photo and a stock video (`stock/video/`) are not: a handoff ships them (`local`) |
 | `video` | `tools/fetch-video.mjs` with the source URL in `dossier.videos[]` (restore prints them) |
 | `recipe:<script>` | the committed script that made it; its header declares it with `# media: <glob>` |
 | `local` | nothing in git can make it. A handoff ships it (`docs/handoff.md`); otherwise the operator who has it: `tools/media.mjs pack <slug>` → a zip |
