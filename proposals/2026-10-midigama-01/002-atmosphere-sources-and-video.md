@@ -1,6 +1,6 @@
 # 002 — Atmosphere media: more sources than Wikimedia Commons, and atmosphere video
 
-**Status:** awaiting Shahar. Merging this file only files the proposal; nothing is approved or applied until a `proposal:approved` ledger line records the decision (`docs/ledger.md`, gate d).
+**Status:** applied 2026-12-09, all three items (approved by Shahar on the dashboard, ledger line 2026-12-09T14:13:46Z, PR #89): designer 0.8.0 → 0.9.0, creative-director 0.6.2 → 0.7.0, harvester 0.5.0 → 0.6.0, rubric 0.3.2 → 0.3.3, PLAN.md §9, `tools/fetch-atmosphere.mjs`, `tools/fetch-video.mjs`, `tools/check-places.mjs`. See "Applied" at the end.
 **Changes:** the PLAN.md §9 image-rights decision, `rubric.md`, `tools/fetch-atmosphere.mjs`, `tools/fetch-video.mjs`, `tools/check-places.mjs`, and the designer and creative-director `base.md`. Not a custom.md proposal.
 **Run:** 2026-10-midigama-01 · **Raised:** 2026-10-27 by Alon (written up by Claude) · **Revised:** 2026-11-06 after review on PR #44 (was numbered 001; that number is now the promo-footage proposal)
 
@@ -131,3 +131,14 @@ Licence terms were read on 2026-11-06 from `unsplash.com/license`, `unsplash.com
 ## Decision
 
 Shahar: approve all, approve some (1, 1 and 2, 1 and 3, or 3), or reject. Record it as a `proposal:approved` or `proposal:rejected` ledger line.
+
+## Applied (2026-12-09)
+
+All three items, as worded above. Where the tools had to settle something the text left open:
+
+- **`source` values.** Existing `stock/index.json` entries from before already carry `source: "Wikimedia Commons"` (the old tool wrote it), so "an entry with no `source` is a Commons entry from before" does not hold. The new tool writes `commons`, `pexels` or `unsplash`; `check-places.mjs` applies `people` and `place_evidence` to those three values and to every `kind: "video"` entry, and leaves entries with no `source` or the old string alone, so builds that already passed stay valid.
+- **`license` stays `stock-cc`** on every atmosphere entry (including Pexels and Unsplash), because `tools/build-mockup.mjs` accepts only `business-owned` and `stock-cc`; the licence itself is in `license_name` / `license_url`.
+- **Pexels** is searched through `GET /v1/search` with the key in the `Authorization` header (checked against Pexels' own JavaScript client); the key is read from `PEXELS_API_KEY` or `~/.oneshot/pexels-key`. The tool sends a generic client name, nothing personal. It was tested against a local stand-in server, not against the live API: no key is on this machine.
+- **Stock video** is one `stock/index.json` entry per clip (`id: stock-NNN`, `kind: "video"`) with its renditions and poster nested inside it, so each clip counts once in `check-places.mjs`. It takes a direct file URL plus `--source`, `--stock-license`, `--page-url` and `--author`.
+- **Unsplash** is not in any tool; the header of `fetch-atmosphere.mjs` gives the entry shape for adding a file by hand.
+- **Restore on another machine:** only Commons files are re-downloaded; Pexels, Unsplash and stock video travel with a handoff (`docs/team.md`).

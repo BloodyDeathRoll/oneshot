@@ -1,4 +1,4 @@
-version: 0.3.2
+version: 0.3.3
 
 # rubric.md — critic scoring: dimensions, weights, pass thresholds.
 
@@ -41,7 +41,7 @@ Any one of these fails the round regardless of total:
 - The booking CTA does not land in the right chat/call/engine, or the number/URL differs from the dossier.
 - Full mode: the built site's primary booking action is a different class (WhatsApp / phone / engine) from `audit.json.recommended.primary_action` (with `recommended.booking_flow`: `funnel.json.hero_action.class`).
 - A non-business-owned image is presented as the business — captioned, positioned or cropped so a visitor could read it as this business's room, pool, food or people — or an image is used against the run's image policy (PLAN.md §9).
-- A freely-licensed atmosphere image is used without the credit string recorded in `dossier/<slug>/stock/index.json`, or under a licence the policy excludes (share-alike, NC, ND).
+- A freely-licensed atmosphere image or video is used without the credit string recorded in `dossier/<slug>/stock/index.json`, or under a licence PLAN.md §9 does not allow for that use (NC and ND never; share-alike only for a photograph shown whole, and never for video), or new atmosphere shows an identifiable person.
 - Any third-party request on first load, or any runtime dependency on the CMS.
 - Keyboard trap, or content that exists only inside canvas/video with no DOM text.
 - Home page over the playbook §4 budget by more than 50 % on any line (first-load transfer, JS, LCP).

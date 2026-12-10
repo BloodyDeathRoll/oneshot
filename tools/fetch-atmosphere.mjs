@@ -20,8 +20,28 @@
 //    image whose place is not the business's own locality or explicitly
 //    place-neutral (open sea, sky, a wave with no landmark).
 //
-// Source: Wikimedia Commons, which carries real photographs of these villages
-// with a machine-readable licence and a named author.
+// Sources (proposal 2026-10-midigama-01/002, approved by Shahar 2026-12-09):
+//   commons  Wikimedia Commons, which carries real photographs of these villages with a
+//            machine-readable licence and a named author. The default.
+//   pexels   the Pexels API (--source pexels). Licence: the Pexels License. It obliges a visible
+//            link to Pexels and a photographer credit in the page's credit line, and forbids
+//            implying endorsement by people shown. The API key is read from PEXELS_API_KEY, else
+//            from ~/.oneshot/pexels-key; it is never in git.
+//   unsplash By hand, NEVER through this tool or its API (the API terms require hotlinking and
+//            download notices, which a static build served from a zip cannot honour). The
+//            operator saves the file from the website to dossier/<slug>/stock/ and adds an entry
+//            to stock/index.json with the fields below and source "unsplash".
+// Every new entry records `source` (commons | pexels | unsplash), `license_name`, `license_url`,
+// `source_url` and `fetched_at`, and carries fields that whoever LOOKS at the file fills in
+// (tools/check-places.mjs refuses a use while they are empty):
+//   place, place_ok   as above
+//   place_evidence    required when place_ok is "local": {"type":"gps","lat":…,"lon":…} (from the
+//                     EXIF or the source page), or {"type":"location_and_landmark","location":"…",
+//                     "url":"<where the photographer gives it>","match":"<the visible match: the
+//                     break, the headland, the road>"}. Without it a file can only be "neutral".
+//   people            "none" or "distant": no identifiable person in any new atmosphere photo.
+// Entries with no `source`, or the old "Wikimedia Commons" string, predate this and are not
+// re-checked for evidence or people.
 //
 // Licences: CC0, public domain and CC BY are taken for any use. **CC BY-SA is
 // taken too, but marked `modify: false`** — share-alike binds adaptations, so
@@ -29,22 +49,30 @@
 // re-saved, recoloured or fed through a shader. That distinction is what makes
 // the genuinely-Ahangama photography usable at all: almost all of it is BY-SA.
 //
-//   node tools/fetch-atmosphere.mjs <slug> "<query>" [more queries...]
+//   node tools/fetch-atmosphere.mjs <slug> "<query>" [more queries...] [--source commons|pexels]
 //
 // Writes dossier/<slug>/stock/<id>.jpg and maintains dossier/<slug>/stock/index.json
 // with the attribution every use of the file must carry.
 
 import fs from 'node:fs';
+import os from 'node:os';
 import path from 'node:path';
 
 const UA = 'oneshot/0.1 (site builder for small surf businesses; shaharnaor@outlook.com)';
+const PEXELS_API = process.env.ONESHOT_PEXELS_API || 'https://api.pexels.com';   // overridable for the test's local server
+const PEXELS_UA = 'oneshot/0.1 (site builder for small surf businesses)';           // a generic client name: nothing personal goes to Pexels
 const FREE = new Set(['cc0', 'cc by 1.0', 'cc by 2.0', 'cc by 2.5', 'cc by 3.0', 'cc by 4.0', 'public domain']);
 const SHARE_ALIKE = /^cc by-sa /;
 const MIN_WIDTH = 1600;
 
-const [slug, ...queries] = process.argv.slice(2);
-if (!slug || !queries.length) {
-  console.error('usage: fetch-atmosphere.mjs <slug> "<query>" [more queries...]');
+const args = process.argv.slice(2);
+let source = 'commons';
+const si = args.indexOf('--source');
+if (si >= 0) { source = args[si + 1]; args.splice(si, 2); }
+const [slug, ...queries] = args;
+if (!slug || !queries.length || !['commons', 'pexels'].includes(source)) {
+  console.error('usage: fetch-atmosphere.mjs <slug> "<query>" [more queries...] [--source commons|pexels]');
+  console.error('Unsplash is never fetched by this tool: save the file by hand and add the entry (see the header).');
   process.exit(2);
 }
 
@@ -65,7 +93,60 @@ const have = new Set(index.map((i) => i.source_url));
 /* Number on from the highest id issued, not from the count: entries are deleted after the look
    (last lines of this file), and a count would re-issue an id that is still in use. */
 let n = Math.max(0, ...index.map((i) => Number(/^stock-(\d+)$/.exec(i.id)?.[1] ?? 0)));
-for (const q of queries) {
+const pexelsKey = () => process.env.PEXELS_API_KEY
+  || (fs.existsSync(path.join(os.homedir(), '.oneshot', 'pexels-key')) ? fs.readFileSync(path.join(os.homedir(), '.oneshot', 'pexels-key'), 'utf8').trim() : '');
+
+async function fetchPexels() {
+  const key = pexelsKey();
+  if (!key) { console.error('No Pexels API key: set PEXELS_API_KEY or put it in ~/.oneshot/pexels-key (never in git).'); process.exit(2); }
+  for (const q of queries) {
+    const r = await fetch(`${PEXELS_API}/v1/search?` + new URLSearchParams({ query: q, per_page: '30', orientation: 'landscape' }),
+      { headers: { Authorization: key, 'User-Agent': PEXELS_UA } });
+    if (!r.ok) throw new Error(`pexels ${r.status} ${r.statusText}`);
+    const d = await r.json();
+    for (const p of [...(d.photos ?? [])].sort((a, b) => b.width - a.width)) {
+      if (p.width < MIN_WIDTH) continue;
+      const pageUrl = p.url;
+      if (have.has(pageUrl)) continue;
+      const res = await fetch(p.src.original, { headers: { 'User-Agent': PEXELS_UA, Accept: 'image/*' } });
+      const buf = Buffer.from(await res.arrayBuffer());
+      const jpeg = buf[0] === 0xff && buf[1] === 0xd8, png = buf[0] === 0x89 && buf[1] === 0x50;
+      if (!res.ok || !(jpeg || png) || buf.length <= 20000) { console.log(`  skipped pexels ${p.id} — the file was not served as an image`); continue; }
+      const id = `stock-${String(++n).padStart(3, '0')}`;
+      const file = `stock/${id}.jpg`;
+      fs.writeFileSync(path.join('dossier', slug, file), buf);
+      const title = p.alt || `Pexels photo ${p.id}`;
+      const entry = {
+        id, file, title,
+        width: p.width, height: p.height, bytes: buf.length,
+        license: 'stock-cc',
+        modify: true,                       // the Pexels License allows adapting the file
+        place: null, place_ok: null, place_evidence: null, people: null,
+        license_name: 'Pexels License',
+        license_url: 'https://www.pexels.com/license/',
+        author: p.photographer,
+        author_url: p.photographer_url,
+        source: 'pexels',
+        source_url: pageUrl,
+        fetched_at: new Date().toISOString(),
+        query: q,
+        /* the exact string every page using this file must show, with a visible link to Pexels */
+        credit: `${title} — ${p.photographer}, Pexels License, via Pexels`,
+        credit_links: [{ text: p.photographer, href: p.photographer_url }, { text: 'Pexels', href: 'https://www.pexels.com' }],
+        use: 'ATMOSPHERE ONLY. Never presented as the business, and never presented as a place it is not. The page shows the credit with a visible link to Pexels. No implied endorsement by any person shown. Set place, place_ok, place_evidence and people after looking at it; "local" needs evidence.',
+        description: null,
+      };
+      index.push(entry); have.add(pageUrl);
+      fs.writeFileSync(indexFile, JSON.stringify(index, null, 1));
+      console.log(`${id}  ${String(p.width).padStart(5)}x${p.height}  Pexels       may adapt   ${title.slice(0, 46)}`);
+      await new Promise((ok) => setTimeout(ok, 400));
+      if (index.length >= 24) return;
+    }
+  }
+}
+
+if (source === 'pexels') await fetchPexels();
+else for (const q of queries) {
   const d = await api({ action: 'query', generator: 'search', gsrsearch: q, gsrnamespace: '6',
                         gsrlimit: '20', prop: 'imageinfo', iiprop: 'url|size|extmetadata' });
   const pages = Object.values(d?.query?.pages ?? {});
@@ -109,10 +190,12 @@ for (const q of queries) {
          with place_ok unset */
       place: null,
       place_ok: null,
+      place_evidence: null,   // required when place_ok is "local" (header)
+      people: null,           // "none" | "distant", written after looking at the file
       license_name: strip(em.LicenseShortName?.value),
       license_url: strip(em.LicenseUrl?.value) || null,
       author,
-      source: 'Wikimedia Commons',
+      source: 'commons',
       source_url: ii.descriptionurl,
       fetched_at: new Date().toISOString(),
       query: q,
@@ -131,5 +214,6 @@ for (const q of queries) {
 
 fs.writeFileSync(indexFile, JSON.stringify(index, null, 1));
 console.log(`\n${index.length} atmosphere image(s) in ${outDir}.`);
-console.log('Now LOOK at every one, set its "place" and "place_ok", and delete anything that is');
-console.log('not this business\'s own locality or genuinely place-neutral. Filenames lie.');
+console.log('Now LOOK at every one, set its "place", "place_ok" and "people" (and "place_evidence" for a');
+console.log('"local" one), and delete anything that is not this business\'s own locality or genuinely');
+console.log('place-neutral, or that shows an identifiable person. Filenames lie.');
