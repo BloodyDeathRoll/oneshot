@@ -130,3 +130,25 @@ test('a stock video goes to stock/, not assets/, and is refused under the wrong 
     assert.equal(idx2.find((x) => x.kind === 'video').people, 'none');
   } finally { s.close(); rmSync(cwd, { recursive: true, force: true }); rmSync(dir, { recursive: true, force: true }); }
 });
+
+test('a Pexels file served as PNG is saved as .png, not as a .jpg that is not one', { skip: !hasFfmpeg }, async () => {
+  const dir = mkdtempSync(join(tmpdir(), 'png-'));
+  const f = join(dir, 'x.png');
+  assert.equal(spawnSync('ffmpeg', ['-v', 'error', '-f', 'lavfi', '-i', 'testsrc2=size=1700x900:rate=1', '-frames:v', '1', f]).status, 0);
+  const png = readFileSync(f); rmSync(dir, { recursive: true, force: true });
+  const { s, port } = await serve((req, res) => {
+    if (req.url.startsWith('/v1/search')) {
+      res.setHeader('content-type', 'application/json');
+      return res.end(JSON.stringify({ photos: [{ id: 21, width: 1700, height: 900, url: 'https://www.pexels.com/photo/p-21/', alt: 'Sea', photographer: 'C', photographer_url: 'https://www.pexels.com/@c', src: { original: `http://127.0.0.1:${port}/21.png` } }] }));
+    }
+    res.setHeader('content-type', 'image/png'); res.end(png);
+  });
+  const cwd = mkdtempSync(join(tmpdir(), 'atmos-'));
+  try {
+    const r = await run(ATMOS, ['cheeky-monkey', 'sea', '--source', 'pexels'], { cwd, env: { ONESHOT_PEXELS_API: `http://127.0.0.1:${port}`, PEXELS_API_KEY: 'k' } });
+    assert.equal(r.code, 0, r.err);
+    const e = JSON.parse(readFileSync(join(cwd, 'dossier/cheeky-monkey/stock/index.json'), 'utf8'))[0];
+    assert.equal(e.file, 'stock/stock-001.png');
+    assert.ok(existsSync(join(cwd, 'dossier/cheeky-monkey', e.file)));
+  } finally { s.close(); rmSync(cwd, { recursive: true, force: true }); }
+});

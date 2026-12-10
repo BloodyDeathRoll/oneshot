@@ -114,7 +114,7 @@ async function fetchPexels() {
       const jpeg = buf[0] === 0xff && buf[1] === 0xd8, png = buf[0] === 0x89 && buf[1] === 0x50;
       if (!res.ok || !(jpeg || png) || buf.length <= 20000) { console.log(`  skipped pexels ${p.id} — the file was not served as an image`); continue; }
       const id = `stock-${String(++n).padStart(3, '0')}`;
-      const file = `stock/${id}.jpg`;
+      const file = `stock/${id}.${png ? 'png' : 'jpg'}`;   // the extension follows the bytes
       fs.writeFileSync(path.join('dossier', slug, file), buf);
       const title = p.alt || `Pexels photo ${p.id}`;
       const entry = {

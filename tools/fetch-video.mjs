@@ -63,6 +63,7 @@ options
         --place-ok local|neutral   --place-evidence '<json>'   --people none|distant
                                      "local" needs place_evidence (gps, or location_and_landmark);
                                      tools/check-places.mjs refuses a use until people is set too.
+                                     The licence name is typed by you: confirm it on the clip's page first.
   --no-renditions      download + contact sheet only (look first, cut later: re-run with --start)
   --no-webm            skip the AV1 WebM alternatives
   --max <n>            list mode: also fetch the newest n videos (default 0 = list only)
