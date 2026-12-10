@@ -62,7 +62,9 @@ test('pexels photos are stored with the new fields and never with a person to be
     assert.equal(e.license_name, 'Pexels License');
     assert.equal(e.license_url, 'https://www.pexels.com/license/');
     assert.equal(e.source_url, 'https://www.pexels.com/photo/waves-11/');
-    assert.match(e.credit, /Ana Gomez.*Pexels/);
+    assert.match(e.credit, /^Photo 11 — Ana Gomez, Pexels License, via Pexels$/);   // not the free-form alt
+    assert.equal(e.title, 'Waves at dawn');
+    assert.equal(e.description, 'Waves at dawn');
     assert.ok(e.credit_links.some((l) => l.href === 'https://www.pexels.com'));
     for (const k of ['place', 'place_ok', 'place_evidence', 'people']) assert.equal(e[k], null, k);
     assert.ok(existsSync(join(cwd, 'dossier/cheeky-monkey/stock/stock-001.jpg')));

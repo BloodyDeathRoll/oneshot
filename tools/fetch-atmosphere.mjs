@@ -132,16 +132,16 @@ async function fetchPexels() {
         fetched_at: new Date().toISOString(),
         query: q,
         /* the exact string every page using this file must show, with a visible link to Pexels */
-        credit: `${title} — ${p.photographer}, Pexels License, via Pexels`,
+        credit: `Photo ${p.id} — ${p.photographer}, Pexels License, via Pexels`,   // neutral: the free-form alt text never reaches the page
         credit_links: [{ text: p.photographer, href: p.photographer_url }, { text: 'Pexels', href: 'https://www.pexels.com' }],
         use: 'ATMOSPHERE ONLY. Never presented as the business, and never presented as a place it is not. The page shows the credit with a visible link to Pexels. No implied endorsement by any person shown. Set place, place_ok, place_evidence and people after looking at it; "local" needs evidence.',
-        description: null,
+        description: p.alt ?? null,         // the source's own words, for whoever looks at the file
       };
       index.push(entry); have.add(pageUrl);
       fs.writeFileSync(indexFile, JSON.stringify(index, null, 1));
       console.log(`${id}  ${String(p.width).padStart(5)}x${p.height}  Pexels       may adapt   ${title.slice(0, 46)}`);
       await new Promise((ok) => setTimeout(ok, 400));
-      if (index.length >= 24) return;
+      if (index.length >= 24) { console.log('Reached the cap of 24 entries; stopping.'); return; }
     }
   }
 }
