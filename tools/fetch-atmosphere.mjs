@@ -109,8 +109,10 @@ async function fetchPexels() {
       if (p.width < MIN_WIDTH) continue;
       const pageUrl = p.url;
       if (have.has(pageUrl)) continue;
-      const res = await fetch(p.src.original, { headers: { 'User-Agent': PEXELS_UA, Accept: 'image/*' } });
-      const buf = Buffer.from(await res.arrayBuffer());
+      // the original is kept on purpose: it is the source file, like a Commons original; the build optimises it
+      let res, buf;
+      try { res = await fetch(p.src.original, { headers: { 'User-Agent': PEXELS_UA, Accept: 'image/*' } }); buf = Buffer.from(await res.arrayBuffer()); }
+      catch (e) { console.log(`  skipped pexels ${p.id} — ${e.message}`); continue; }
       const jpeg = buf[0] === 0xff && buf[1] === 0xd8, png = buf[0] === 0x89 && buf[1] === 0x50;
       if (!res.ok || !(jpeg || png) || buf.length <= 20000) { console.log(`  skipped pexels ${p.id} — the file was not served as an image`); continue; }
       const id = `stock-${String(++n).padStart(3, '0')}`;
