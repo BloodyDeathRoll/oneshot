@@ -20,6 +20,15 @@
 // A build fails if an image a mockup or the final site uses has place_ok unset, or is "neutral"
 // while its title or credit names a place that is not the locality.
 //
+// Proposal 2026-10-midigama-01/002 (approved 2026-12-09) adds, for an entry whose `source` is
+// pexels, unsplash or commons, and for every stock VIDEO (`kind: "video"`):
+//   people          "none" or "distant" — no identifiable person in new atmosphere
+//   place_evidence  required when place_ok is "local" — a locality name in the credit is no longer
+//                   enough: {"type":"gps","lat":n,"lon":n}, or {"type":"location_and_landmark",
+//                   "location","url","match"} (where the photographer says it, and the visible match)
+// A video is never share-alike. Entries from before (no `source`, or the old "Wikimedia Commons"
+// string) are not re-checked for these, so builds that already passed stay valid.
+//
 // Which images a mockup uses: its photos.json when it has one (an Astro project,
 // station 4g and every mockup before designer 0.3.0). A 4e mockup is one HTML
 // file with no photos.json, so there the stock ids are found in dist/index.html
@@ -55,6 +64,17 @@ const ELSEWHERE = ['hikkaduwa', 'thiranagama', 'weligama', 'welligama', 'mirissa
 let fails = 0, checked = 0;
 const noStock = [];
 const FINAL = 'final';
+const NEW_SOURCES = new Set(['pexels', 'unsplash', 'commons']);
+const LEGACY_SOURCE = 'wikimedia commons';   // what the tool wrote before proposal 002
+const isUrl = (u) => typeof u === 'string' && /^https?:\/\/\S+$/.test(u);
+const filled = (v) => typeof v === 'string' && v.trim() !== '';
+/** Why a place_evidence value is not accepted, or null when it is. */
+function evidenceProblem(e) {
+  if (!e || typeof e !== 'object') return 'place_evidence is missing';
+  if (e.type === 'gps') return Number.isFinite(e.lat) && Number.isFinite(e.lon) && Math.abs(e.lat) <= 90 && Math.abs(e.lon) <= 180 ? null : 'place_evidence gps needs numeric lat and lon';
+  if (e.type === 'location_and_landmark') return filled(e.location) && isUrl(e.url) && filled(e.match) ? null : 'place_evidence location_and_landmark needs location, a url where the photographer gives it, and match (the visible landmark)';
+  return 'place_evidence.type must be gps or location_and_landmark';
+}
 const has = (text, id) => new RegExp(id.replace(/[^\w-]/g, '\\$&') + '(?!\\d)').test(text);
 for (const slug of fs.readdirSync(path.join(root, 'sites')).sort()) {
   if (only.length && !only.includes(slug)) continue;
@@ -82,8 +102,9 @@ for (const slug of fs.readdirSync(path.join(root, 'sites')).sort()) {
     else if (fs.existsSync(page)) {
       const html = fs.readFileSync(page, 'utf8');
       const scripts = [...html.matchAll(/<script\b(?![^>]*\bsrc=)[^>]*>([\s\S]*?)<\/script>/gi)].map((m) => m[1]).join('\n');
-      const imgDir = path.join(mdir, v, 'dist', 'img');
-      const names = fs.existsSync(imgDir) ? fs.readdirSync(imgDir).join('\n') : '';
+      // a stock video's files are named by its stock id under dist/video/ (002), a photograph's under dist/img/
+      const names = ['img', 'video'].map((d) => path.join(mdir, v, 'dist', d))
+        .filter((d) => fs.existsSync(d)).map((d) => fs.readdirSync(d).join('\n')).join('\n');
       uses = [...stock.keys()].filter((id) => has(html, id) || has(names, id))
         .map((id) => ({ id, shader: has(scripts, id), fromPage: true }));
     } else continue;
@@ -110,6 +131,14 @@ for (const slug of fs.readdirSync(path.join(root, 'sites')).sort()) {
       const titleWrong = ELSEWHERE.filter((e) => titleHay.includes(e) && !loc.near.includes(e) && !hay.includes(e));
       if (titleWrong.length) warnings.push(`${w.id}: the source file is called "${(s.title ?? '').slice(0, 46)}", which names ${titleWrong.join(', ')}. The displayed credit does not, so this is provenance rather than a claim — but check the picture is not of ${titleWrong[0]}.`);
       if (!s.credit) problems.push(`${w.id}: no credit string`);
+      const src = String(s.source ?? '').trim().toLowerCase();
+      if (src && !NEW_SOURCES.has(src) && src !== LEGACY_SOURCE) problems.push(`${w.id}: source "${s.source}" is not commons, pexels or unsplash — a typo would skip the people and evidence checks`);
+      if (s.kind === 'video' || NEW_SOURCES.has(src)) {
+        if (/\b(NC|ND)\b/i.test(s.license_name ?? '')) problems.push(`${w.id}: ${s.license_name} is not allowed (NC and ND never)`);
+        if (!['none', 'distant'].includes(s.people)) problems.push(`${w.id}: people is ${s.people ? `"${s.people}"` : 'not set'}, expected none or distant — new atmosphere shows no identifiable person`);
+        if (s.place_ok === 'local') { const ep = evidenceProblem(s.place_evidence); if (ep) problems.push(`${w.id}: marked local but ${ep}; without evidence a file can only be neutral`); }
+        if (s.kind === 'video' && /BY-SA/i.test(s.license_name ?? '')) problems.push(`${w.id}: ${s.license_name} video is excluded — a web hero is transcoded and cropped, which share-alike forbids`);
+      }
       const shareAlike = s.modify === false || /BY-SA/i.test(s.license_name ?? '');
       if (shareAlike && w.shader) problems.push(`${w.id}: ${s.license_name} is share-alike, so it may be shown but not adapted; it ${w.fromPage ? 'appears inside an inline <script> of dist/index.html' : 'is marked as shader input'}`);
     }

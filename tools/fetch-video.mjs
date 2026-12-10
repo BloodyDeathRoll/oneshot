@@ -22,6 +22,12 @@
 //   <id>-poster.jpg  + <id>-poster.avif   one frame at --poster-at, 1920 w
 //   <id>-sheet.jpg   contact sheet of the whole source (for choosing the cut; not for the site)
 //
+// Atmosphere video (proposal 2026-10-midigama-01/002, approved 2026-12-09): `--license stock` stores a
+// freely-licensed clip of the business's own locality as ATMOSPHERE, never as the business's video —
+// see the "stock" block of the usage text. It goes in dossier/<slug>/stock/index.json (kind "video",
+// id stock-NNN) with its files in stock/video/, never in assets/ or dossier.videos[], so `usable` and
+// "if there is usable video, at least two concepts open on it" keep meaning the business's own.
+//
 // Licence: nothing here can know who owns a video. The caller says so with --license, and only
 // "business-owned" is usable. With --channel, a yt-dlp source whose channel/uploader does not
 // match is recorded as "unknown" whatever --license said. Never log in, never pass cookies.
@@ -48,6 +54,16 @@ options
   --length <s>         length of the hero cut, 8–20 s (default 12; shorter source = whole source)
   --poster-at <s>      poster frame, seconds from the SOURCE start (default start + 1)
   --describe "<text>"  what the video shows (goes into the index; fill after looking)
+  --license stock                    atmosphere, not the business's video: a direct file URL (e.g. a
+                                     Pexels video_files link) under the Pexels License, CC0 or
+                                     CC BY — never BY-SA, NC or ND. Needs:
+        --source pexels|commons   --stock-license "<Pexels License | CC0 | CC BY 4.0 …>"
+        --page-url <the clip's page>   --author "<name>"   [--author-url <url>] [--license-url <url>]
+        [--title "<text>"] and, once looked at (or later in stock/index.json): --place "<where>"
+        --place-ok local|neutral   --place-evidence '<json>'   --people none|distant
+                                     "local" needs place_evidence (gps, or location_and_landmark);
+                                     tools/check-places.mjs refuses a use until people is set too.
+                                     The licence name is typed by you: confirm it on the clip's page first.
   --no-renditions      download + contact sheet only (look first, cut later: re-run with --start)
   --no-webm            skip the AV1 WebM alternatives
   --max <n>            list mode: also fetch the newest n videos (default 0 = list only)
@@ -75,9 +91,23 @@ for (let i = 0; i < argv.length; i++) {
 }
 const [slug, url] = pos;
 if (!slug || !url) { console.error(USAGE); process.exit(2); }
-const LICENSES = ['business-owned', 'unknown'];
+const LICENSES = ['business-owned', 'unknown', 'stock'];
 const license0 = flags.license ?? 'unknown';
 if (!LICENSES.includes(license0)) { console.error(`--license must be one of ${LICENSES.join(', ')}`); process.exit(2); }
+const STOCK = license0 === 'stock';
+// licences an atmosphere video may carry: Pexels, CC0, CC BY. Never BY-SA (a web hero is transcoded and
+// cropped, an adaptation), never NC or ND.
+const STOCK_LICENCE_OK = (n) => /^(pexels license|cc0( 1\.0)?|public domain|cc by \d(\.\d)?)$/i.test(String(n ?? '').trim());
+if (STOCK) {
+  const need = ['source', 'stock-license', 'page-url', 'author'].filter((k) => !flags[k]);
+  if (need.length) { console.error(`--license stock needs --${need.join(', --')}`); process.exit(2); }
+  if (!['pexels', 'commons'].includes(flags.source)) { console.error('--source must be pexels or commons'); process.exit(2); }
+  if (!STOCK_LICENCE_OK(flags['stock-license'])) { console.error(`atmosphere video allows the Pexels License, CC0 or CC BY, not "${flags['stock-license']}" (never BY-SA, NC or ND)`); process.exit(2); }
+  if (!/\.(mp4|webm|mov|m4v)(\?|#|$)/i.test(url)) { console.error('--license stock takes a direct video file URL, not a page'); process.exit(2); }
+  if (flags['place-ok'] && !['local', 'neutral'].includes(flags['place-ok'])) { console.error('--place-ok must be local or neutral'); process.exit(2); }
+  if (flags.people && !['none', 'distant'].includes(flags.people)) { console.error('--people must be none or distant'); process.exit(2); }
+  if (flags['place-evidence']) { try { JSON.parse(flags['place-evidence']); } catch { console.error('--place-evidence must be JSON'); process.exit(2); } }
+}
 const num = (k, d) => (flags[k] === undefined ? d : Number(flags[k]));
 for (const k of ['start', 'length', 'poster-at', 'max']) {
   if (flags[k] !== undefined && !Number.isFinite(Number(flags[k]))) { console.error(`--${k} must be a number`); process.exit(2); }
@@ -85,8 +115,8 @@ for (const k of ['start', 'length', 'poster-at', 'max']) {
 
 const YTDLP = [path.join(os.homedir(), '.local/bin/yt-dlp'), 'yt-dlp'].find((p) => has(p));
 const DIR = flags.dir ?? path.join('dossier', slug);
-const VDIR = path.join(DIR, 'assets', 'video');
-const INDEX = path.join(DIR, 'assets', 'index.json');
+const VDIR = STOCK ? path.join(DIR, 'stock', 'video') : path.join(DIR, 'assets', 'video');
+const INDEX = STOCK ? path.join(DIR, 'stock', 'index.json') : path.join(DIR, 'assets', 'index.json');
 fs.mkdirSync(VDIR, { recursive: true });
 
 const RENDITIONS = [
@@ -349,12 +379,94 @@ async function fetchOne(u, idx) {
   console.log(`  license: ${license}${license === 'business-owned' ? '' : ' — NOT usable on a site'}; sheet to look at: ${rel(sh.file)}`);
 }
 
+// ---------- one atmosphere (stock) video
+
+async function fetchStockOne(u, idx) {
+  const known = idx.find((e) => e.kind === 'video' && e.source_url === flags['page-url']);
+  const nextN = 1 + Math.max(0, ...idx.map((e) => Number(/^stock-(\d+)$/.exec(e.id ?? '')?.[1] ?? 0)));
+  const id = known?.id ?? `stock-${String(nextN).padStart(3, '0')}`;
+  let src, fetched_at;
+  if (known && fs.existsSync(path.join(DIR, known.file))) { src = path.join(DIR, known.file); fetched_at = known.fetched_at; console.log(`${id}  reusing source ${known.file}`); }
+  else { console.log(`${id}  downloading ${u}`); ({ file: src, fetched_at } = await timed('download', () => download(u, id))); }
+
+  const s = probe(src);
+  const sh = await timed('sheet', () => sheet(src, id, s.duration_s));
+  const name = flags['stock-license'].trim();
+  const viaName = flags.source === 'pexels' ? 'Pexels' : 'Wikimedia Commons';
+  const title = flags.title ?? null;
+  const entry = {
+    id, file: rel(src), kind: 'video', title,
+    license: 'stock-cc', modify: true,
+    license_name: name, license_url: flags['license-url'] ?? (flags.source === 'pexels' ? 'https://www.pexels.com/license/' : null),
+    author: flags.author, author_url: flags['author-url'] ?? null,
+    source: flags.source, source_url: flags['page-url'], file_url: u, fetched_at,
+    place: flags.place ?? known?.place ?? null,
+    place_ok: flags['place-ok'] ?? known?.place_ok ?? null,
+    place_evidence: flags['place-evidence'] ? JSON.parse(flags['place-evidence']) : known?.place_evidence ?? null,
+    people: flags.people ?? known?.people ?? null,
+    credit: `${title ?? 'Video'} — ${flags.author}, ${name}, via ${viaName}`,
+    credit_links: flags.source === 'pexels'
+      ? [{ text: flags.author, href: flags['author-url'] ?? flags['page-url'] }, { text: 'Pexels', href: 'https://www.pexels.com' }] : [],
+    use: 'ATMOSPHERE ONLY. Never presented as the business and never as a place it is not; never cut in with the business\'s own footage; carries a hero only when concepts.md says why none of the business\'s own clips can; never a scroll set-piece. On a page its files are named by this id (dist/video/stock-NNN-*).',
+    width: s.width, height: s.height, duration_s: s.duration_s, fps: s.fps, codec: s.codec, has_audio: s.has_audio,
+    bytes: fs.statSync(src).size, sha256: sha256(src), sheet: rel(sh.file), sheet_every_s: sh.every_s,
+    description: flags.describe ?? known?.description ?? null,
+    renditions: [], poster: null,
+  };
+
+  if (!flags['no-renditions']) {
+    const start = Math.max(0, Math.min(num('start', 0), Math.max(0, s.duration_s - 1)));
+    let length = Math.min(20, Math.max(8, num('length', 12)));
+    if (s.duration_s - start < length) length = Number((s.duration_s - start).toFixed(2));
+    const posterAt = Math.min(num('poster-at', start + 1), Math.max(0, s.duration_s - 0.1));
+    const cut = { start_s: start, length_s: length };
+    for (const f of fs.readdirSync(VDIR)) {
+      if (f.startsWith(`${id}-`) && /-(d\d+|m\d+)\.(mp4|webm)$|-poster\.(jpg|avif)$/.test(f)) fs.rmSync(path.join(VDIR, f));
+    }
+    const posters = await timed('poster', () => poster(src, id, posterAt));
+    const pj = posters[0];
+    entry.poster = { file: rel(pj), at_s: posterAt, ...(({ width, height, bytes }) => ({ width, height, bytes }))(probe(pj)), avif: posters[1] ? rel(posters[1]) : null };
+    const made = new Set();
+    for (const r of RENDITIONS) {
+      const w = Math.min(r.width, s.width || r.width);
+      if (made.has(w)) continue;
+      made.add(w);
+      const out = path.join(VDIR, `${id}-${r.tag}.mp4`);
+      await timed(`mp4 ${r.tag}`, () => encodeMp4(src, out, { start, length, width: r.width, cap: r.cap, fps: s.fps }));
+      const p = probe(out);
+      entry.renditions.push({ file: rel(out), role: r.role, mime: 'video/mp4', codec: 'h264', width: p.width, height: p.height, bytes: p.bytes, cap_bytes: r.cap, cut });
+    }
+    if (!flags['no-webm']) {
+      const madeWebm = new Set();
+      for (const tag of WEBM) {
+        const r = RENDITIONS.find((x) => x.tag === tag);
+        const w = Math.min(r.width, s.width || r.width);
+        if (madeWebm.has(w)) continue;
+        madeWebm.add(w);
+        const out = path.join(VDIR, `${id}-${tag}.webm`);
+        try { await timed(`webm ${tag}`, () => encodeWebm(src, out, { start, length, width: r.width, cap: r.cap, fps: s.fps })); }
+        catch (e) { console.warn(`  ! ${tag}.webm skipped: ${e.message.split('\n')[0]}`); continue; }
+        const p = probe(out);
+        entry.renditions.push({ file: rel(out), role: r.role, mime: 'video/webm', codec: 'av1', width: p.width, height: p.height, bytes: p.bytes, cap_bytes: r.cap, cut });
+      }
+    }
+  } else if (known) { entry.renditions = known.renditions ?? []; entry.poster = known.poster ?? null; }
+
+  const keep = idx.filter((e) => e.id !== id);
+  idx.length = 0; idx.push(...keep, entry);
+  console.log(`  ${id}  atmosphere video, ${s.width}x${s.height}, ${s.duration_s}s, ${name} (${flags.source}); ${entry.renditions.length} rendition(s)`);
+  console.log(`  sheet to look at: ${rel(sh.file)}`);
+  console.log('  Now LOOK at it: set place, place_ok, place_evidence (local only) and people in stock/index.json, or re-run with the flags.');
+}
+
 // ---------- main
 
 const t0 = Date.now();
 const idx = loadIndex();
 try {
-  if (isFile(url)) {
+  if (STOCK) {
+    await fetchStockOne(url, idx);
+  } else if (isFile(url)) {
     await fetchOne(url, idx);
   } else {
     const info = await timed('probe', () => JSON.parse(ytdlp(['-J', '--flat-playlist', '--yes-playlist', url])));
