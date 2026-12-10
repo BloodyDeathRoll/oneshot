@@ -103,3 +103,18 @@ test('at 4e a stock video is found by its id under dist/video', () => {
     assert.match(r.stdout, /people is not set/);
   } finally { rmSync(dir, { recursive: true, force: true }); }
 });
+
+test('the credit of a new file is checked for another place, a mistyped source is refused, NC and ND never pass', () => {
+  const neutral = { ...base, place: 'open sea', place_ok: 'neutral' };
+  const alt = run('cheeky-monkey', { stock: [{ id: 'stock-001', ...neutral, credit: 'Surfer at Hikkaduwa — A. Person, Pexels License, via Pexels' }], content: ids('stock-001.jpg') });
+  assert.equal(alt.code, 1);
+  assert.match(alt.out, /hikkaduwa/);
+  const typo = run('cheeky-monkey', { stock: [{ id: 'stock-001', ...neutral, source: 'unsplsh', people: null }], content: ids('stock-001.jpg') });
+  assert.equal(typo.code, 1);
+  assert.match(typo.out, /source "unsplsh" is not commons, pexels or unsplash/);
+  for (const license_name of ['CC BY-NC 4.0', 'CC BY-ND 2.0']) {
+    const r = run('cheeky-monkey', { stock: [{ id: 'stock-001', ...neutral, license_name }], content: ids('stock-001.jpg') });
+    assert.equal(r.code, 1, license_name);
+    assert.match(r.out, /NC and ND never/);
+  }
+});

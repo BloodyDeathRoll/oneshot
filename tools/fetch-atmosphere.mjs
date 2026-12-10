@@ -97,6 +97,7 @@ const pexelsKey = () => process.env.PEXELS_API_KEY
   || (fs.existsSync(path.join(os.homedir(), '.oneshot', 'pexels-key')) ? fs.readFileSync(path.join(os.homedir(), '.oneshot', 'pexels-key'), 'utf8').trim() : '');
 
 async function fetchPexels() {
+  if (index.length >= 24) { console.log(`The index already holds ${index.length} entries (the cap is 24): nothing fetched. Delete the ones that failed the look first.`); return; }
   const key = pexelsKey();
   if (!key) { console.error('No Pexels API key: set PEXELS_API_KEY or put it in ~/.oneshot/pexels-key (never in git).'); process.exit(2); }
   for (const q of queries) {

@@ -65,6 +65,7 @@ let fails = 0, checked = 0;
 const noStock = [];
 const FINAL = 'final';
 const NEW_SOURCES = new Set(['pexels', 'unsplash', 'commons']);
+const LEGACY_SOURCE = 'wikimedia commons';   // what the tool wrote before proposal 002
 const isUrl = (u) => typeof u === 'string' && /^https?:\/\/\S+$/.test(u);
 const filled = (v) => typeof v === 'string' && v.trim() !== '';
 /** Why a place_evidence value is not accepted, or null when it is. */
@@ -130,7 +131,10 @@ for (const slug of fs.readdirSync(path.join(root, 'sites')).sort()) {
       const titleWrong = ELSEWHERE.filter((e) => titleHay.includes(e) && !loc.near.includes(e) && !hay.includes(e));
       if (titleWrong.length) warnings.push(`${w.id}: the source file is called "${(s.title ?? '').slice(0, 46)}", which names ${titleWrong.join(', ')}. The displayed credit does not, so this is provenance rather than a claim — but check the picture is not of ${titleWrong[0]}.`);
       if (!s.credit) problems.push(`${w.id}: no credit string`);
-      if (s.kind === 'video' || NEW_SOURCES.has(String(s.source ?? '').toLowerCase())) {
+      const src = String(s.source ?? '').trim().toLowerCase();
+      if (src && !NEW_SOURCES.has(src) && src !== LEGACY_SOURCE) problems.push(`${w.id}: source "${s.source}" is not commons, pexels or unsplash — a typo would skip the people and evidence checks`);
+      if (s.kind === 'video' || NEW_SOURCES.has(src)) {
+        if (/\b(NC|ND)\b/i.test(s.license_name ?? '')) problems.push(`${w.id}: ${s.license_name} is not allowed (NC and ND never)`);
         if (!['none', 'distant'].includes(s.people)) problems.push(`${w.id}: people is ${s.people ? `"${s.people}"` : 'not set'}, expected none or distant — new atmosphere shows no identifiable person`);
         if (s.place_ok === 'local') { const ep = evidenceProblem(s.place_evidence); if (ep) problems.push(`${w.id}: marked local but ${ep}; without evidence a file can only be neutral`); }
         if (s.kind === 'video' && /BY-SA/i.test(s.license_name ?? '')) problems.push(`${w.id}: ${s.license_name} video is excluded — a web hero is transcoded and cropped, which share-alike forbids`);
